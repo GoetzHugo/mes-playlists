@@ -280,9 +280,13 @@ async function runNow(key){
  if(!await ask(key==="all"?"Tout mettre à jour ?":`Mettre à jour « ${p?.name||key} » ?`,
   key==="all"?"Le robot va vérifier tes coups de cœur et remplir toutes tes playlists gérées.":"Le robot va ajouter à cette playlist les coups de cœur qui correspondent.","Lancer"))return;
  if(demo){info("Mode démo","En vrai, la mise à jour serait lancée maintenant.");return}
- try{await gh("/actions/workflows/sync.yml/dispatches",{method:"POST",body:JSON.stringify({ref:branch,inputs:{playlist:key}})});
-  info("Mise à jour lancée ✓","Le robot a démarré. Le résultat apparaîtra ici dans 1 à 3 minutes, la page s'actualise toute seule.");pollUntil(Date.now()+4*60000)}
+ try{await dispatch(key);info("Mise à jour lancée ✓","Le robot a démarré. Le résultat apparaîtra ici dans 1 à 5 minutes, la page s'actualise toute seule.")}
  catch(e){info("Impossible de lancer la mise à jour",e.message)}
+}
+// "all" : GitHub ne garde qu'un lancement en attente, un lancement global ne perd donc rien
+async function dispatch(key="all"){
+ await gh("/actions/workflows/sync.yml/dispatches",{method:"POST",body:JSON.stringify({ref:branch,inputs:{playlist:key}})});
+ pollUntil(Date.now()+10*60000);
 }
 function pollUntil(end){clearTimeout(pollUntil.h);pollUntil.h=setTimeout(async()=>{await load();if(Date.now()<end)pollUntil(end)},30000)}
 
@@ -417,11 +421,16 @@ $("#btnSave").addEventListener("click",async()=>{
  const tgt=p.deezer_id?dzOf(p.deezer_id)?.title:null;
  if(!await ask(editing?"Enregistrer les modifications ?":"Créer cette playlist ?",
   editing?`Les morceaux de « ${name} » seront réévalués avec les nouveaux réglages. Rien n'est jamais supprimé.`
-  :tgt?`Le robot remplira ta playlist Deezer « ${tgt} » avec les coups de cœur qui correspondent.`:`Le robot créera « ${name} » sur Deezer et la remplira avec les coups de cœur qui correspondent.`,
+  :tgt?`Le robot remplira ta playlist Deezer « ${tgt} » avec les coups de cœur qui correspondent.`:`Le robot créera « ${name} » sur Deezer et la remplira tout de suite avec les coups de cœur qui correspondent.`,
   editing?"Enregistrer":"Créer"))return;
  if(editing){const i=cfg.playlists.findIndex(x=>x.key===editing);cfg.playlists[i]=p}
  else{p.key="p"+Date.now().toString(36);cfg.playlists.push(p)}
- if(await saveCfg(`${editing?"Modifie":"Ajoute"} la playlist ${name}`)){closeSheets();toast(p.auto?"Enregistré, mise à jour dans l'heure (ou appuie sur « Mettre à jour »)":"Enregistré")}
+ if(!await saveCfg(`${editing?"Modifie":"Ajoute"} la playlist ${name}`))return;
+ closeSheets();
+ if(demo)return info("Mode démo","En vrai, la playlist serait enregistrée et le remplissage lancé.");
+ try{await dispatch("all");
+  info(editing?"Modifications enregistrées ✓":"Playlist créée ✓",`Le robot remplit « ${name} » maintenant. Résultat dans 1 à 5 minutes (un peu plus la première fois avec l'IA), la page s'actualise toute seule.`)}
+ catch(e){info("Enregistré, mais le remplissage n'a pas pu démarrer",`${e.message}. Il se fera au prochain passage automatique (toutes les heures), ou appuie sur « Mettre à jour ».`)}
 });
 $("#btnDelete").addEventListener("click",async()=>{
  const p=cfg.playlists.find(x=>x.key===editing);
