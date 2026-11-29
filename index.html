@@ -225,6 +225,7 @@ const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}},
 
 let conn = {user:store.get("gh_user")||"",repo:store.get("gh_repo")||"",token:store.get("gh_token")||""};
 let demo = !(conn.user&&conn.repo&&conn.token);
+let lastWrite = {sha:null,at:0}; // GitHub peut renvoyer une ancienne version quelques secondes après un enregistrement
 let cfg = {playlists:[]}, cfgSha = null, st = {}, branch = "main", editing = null, form = {}, tracks = null;
 
 // Fenêtre de confirmation (ok=null : simple information avec un seul bouton)
@@ -261,7 +262,9 @@ async function load(){
  try{
   const repo=await gh("");branch=repo.default_branch||"main";
   const [c,s]=await Promise.all([readFile("config.json"),readFile("status.json")]);
-  cfg=c.data||{playlists:[]};cfg.playlists ||= [];cfgSha=c.sha;st=s.data||{};
+  const stale=lastWrite.sha&&c.sha!==lastWrite.sha&&Date.now()-lastWrite.at<5*60000;
+  if(!stale){cfg=c.data||{playlists:[]};cfg.playlists ||= [];cfgSha=c.sha}
+  st=s.data||{};
   render();
  }catch(e){toast(e.message);render()}
 }
@@ -269,7 +272,7 @@ async function saveCfg(msg){
  if(demo){render();toast("Démo : rien n'est enregistré");return true}
  try{
   const body={message:msg,content:b64enc(JSON.stringify(cfg,null,1)+"\n"),branch};if(cfgSha)body.sha=cfgSha;
-  const r=await gh("/contents/config.json",{method:"PUT",body:JSON.stringify(body)});cfgSha=r.content.sha;render();return true;
+  const r=await gh("/contents/config.json",{method:"PUT",body:JSON.stringify(body)});cfgSha=r.content.sha;lastWrite={sha:cfgSha,at:Date.now()};render();return true;
  }catch(e){toast("Échec de l'enregistrement : "+e.message+". Actualise et réessaie.");return false}
 }
 async function runNow(key){
