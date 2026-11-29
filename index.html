@@ -287,7 +287,7 @@ function openEdit(p,adoptId){
  $("#fTarget").innerHTML=`<option value="">Créer une nouvelle playlist</option>`+(st.deezer_playlists||[]).map(d=>`<option value="${esc(d.id)}" ${d.id===cur?"selected":""}>${esc(d.title)}</option>`).join("");
  $("#fName").value=form.name;$("#fDesc").value=form.description||"";$("#fAuto").checked=form.auto!==false;$("#fPrivate").checked=form.private!==false;
  $("#privWrap").style.display=cur?"none":"";$("#btnDelete").style.display=$("#delHint").style.display=p?"":"none";
- $("#aiInfo").innerHTML=st.ai_enabled===false?`<div class="info">L'IA n'est pas activée : la description sera gardée, mais seuls les genres, ambiances et rythme serviront au tri. Voir le guide pour l'activer.</div>`:"";
+ $("#aiInfo").innerHTML=st.ai_enabled===false?`<div class="info">L'IA n'est pas activée : la description sera gardée, mais seuls les genres, ambiances et rythme serviront au tri (une playlist avec seulement une description restera vide tant que l'IA n'est pas activée). Voir le guide pour l'activer.</div>`:"";
  drawPickers();$("#edit").classList.add("on");$("#edit").scrollTop=0;
 }
 function closeSheets(){document.querySelectorAll(".sheet").forEach(s=>s.classList.remove("on"))}
@@ -312,7 +312,7 @@ $("#btnSave").addEventListener("click",async()=>{
  const name=$("#fName").value.trim();if(!name){toast("Donne un nom à la playlist");$("#fName").focus();return}
  const p={...form,name,description:$("#fDesc").value.trim(),auto:$("#fAuto").checked,private:$("#fPrivate").checked,
   deezer_id:$("#fTarget").value||null,updated_at:new Date().toISOString().replace(/\.\d+Z$/,"Z")};
- if(!p.genres.length&&!p.moods.length&&p.tempo==="any"&&!(p.description&&st.ai_enabled)){toast("Choisis au moins un genre, une ambiance ou un rythme");return}
+ if(!p.genres.length&&!p.moods.length&&p.tempo==="any"&&!p.description){toast("Écris une description, ou choisis un genre, une ambiance ou un rythme");$("#fDesc").focus();return}
  if(editing){const i=cfg.playlists.findIndex(x=>x.key===editing);cfg.playlists[i]=p}
  else{p.key="p"+Date.now().toString(36);cfg.playlists.push(p)}
  if(await saveCfg(`${editing?"Modifie":"Ajoute"} la playlist ${name}`)){closeSheets();toast(p.auto?"Enregistré, mise à jour dans l'heure (ou appuie sur « Mettre à jour »)":"Enregistré")}
