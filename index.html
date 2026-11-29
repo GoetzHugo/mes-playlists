@@ -36,7 +36,20 @@ header h1{font-size:34px;line-height:1.05;margin:8px 0 6px;font-weight:700;text-
 h2{font-size:20px;margin:30px 0 12px}
 .card{display:grid;grid-template-columns:76px minmax(0,1fr);gap:14px;background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px}
 .sleeve{width:76px;height:76px;border-radius:10px;position:relative;overflow:hidden;box-shadow:0 6px 14px -6px rgba(0,0,0,.45)}
-.sleeve svg{position:absolute;inset:0;width:100%;height:100%}
+.sleeve svg,.sleeve img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+button.sleeve{padding:0;border:0;background:none;cursor:pointer}
+.other{cursor:pointer}
+.other .sleeve{width:56px;height:56px;border-radius:8px}
+.other .txt{flex:1}
+.hero{display:flex;gap:16px;align-items:flex-end;margin:8px 0 18px}
+.hero .sleeve{width:132px;height:132px;border-radius:14px;flex:none}
+.hero h1{font-size:26px;margin:0 0 4px;overflow-wrap:anywhere}
+.tracks{list-style:none;margin:0;padding:0}
+.tracks li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.tracks img,.tracks .ph{width:48px;height:48px;border-radius:6px;object-fit:cover;background:var(--card);display:block}
+.tracks .tt{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tracks .ta{color:var(--soft);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.search{margin-bottom:8px}
 .name{font-weight:600;font-size:18px;line-height:1.2}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .chip{font-size:13px;padding:2px 9px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--soft)}
@@ -147,6 +160,18 @@ textarea{min-height:110px;resize:vertical}
   </div>
 </div>
 
+<!-- Contenu d'une playlist -->
+<div class="sheet" id="view" role="dialog" aria-modal="true" aria-labelledby="viewTitle">
+  <div class="wrap">
+    <div class="top"><span></span><button class="btn ghost" data-close>Fermer</button></div>
+    <div class="hero"><div class="sleeve" id="vCover"></div>
+      <div><h1 id="viewTitle"></h1><div class="meta" id="vMeta"></div>
+      <a class="meta" id="vLink" target="_blank" rel="noopener">Ouvrir dans Deezer ↗</a></div></div>
+    <input type="text" class="search" id="vSearch" placeholder="Rechercher un titre ou un artiste" autocomplete="off">
+    <ul class="tracks" id="vList"></ul>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -173,13 +198,17 @@ const DEMO_ST = {last_run:ago(14),favorites_count:842,ai_enabled:true,lastfm_ena
   p2:{last_check:ago(14),last_update:ago(60*24*3),added_last:5,added_total:121,deezer_id:"12",nb_tracks:121,mode:"regles"},
   p3:{last_check:ago(60*30),error:null}}};
 
+const DEMO_TRACKS = {"11":[{t:"Morceau doux",a:"Artiste A"},{t:"Matin calme",a:"Artiste B"},{t:"Guitare sèche",a:"Artiste C"}],
+ "12":[{t:"Pump it",a:"Artiste D"}],"13":[{t:"Route du soleil",a:"Artiste E"}],"14":[{t:"Tube 2003",a:"Artiste F"}]};
+const IMG = (md5,size=120) => md5?`https://cdn-images.dzcdn.net/images/cover/${md5}/${size}x${size}-000000-80-0-0.jpg`:"";
+
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 
 let conn = {user:store.get("gh_user")||"",repo:store.get("gh_repo")||"",token:store.get("gh_token")||""};
 let demo = !(conn.user&&conn.repo&&conn.token);
-let cfg = {playlists:[]}, cfgSha = null, st = {}, branch = "main", editing = null, form = {};
+let cfg = {playlists:[]}, cfgSha = null, st = {}, branch = "main", editing = null, form = {}, tracks = null;
 
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),3200)}
 function since(iso){if(!iso)return"";const m=Math.round((Date.now()-new Date(iso))/60000);
@@ -197,6 +226,7 @@ async function gh(path,opt={}){
 async function readFile(p){const f=await gh(`/contents/${p}?ref=${branch}&t=${Date.now()}`);return f?{data:JSON.parse(b64dec(f.content)),sha:f.sha}:{data:null,sha:null}}
 
 async function load(){
+ tracks=null;
  if(demo){cfg=structuredClone(DEMO_CFG);st=structuredClone(DEMO_ST);render();return}
  try{
   const repo=await gh("");branch=repo.default_branch||"main";
@@ -229,6 +259,30 @@ function sleeve(name){
  <circle cx="${100-cx/2}" cy="${100-cy/3}" r="16" fill="#fff" fill-opacity=".18"/>
  <text x="10" y="88" font-family="Outfit,sans-serif" font-weight="700" font-size="30" fill="#fff">${esc(name.trim().slice(0,2))}</text></svg>`;
 }
+const dzOf = id => (st.deezer_playlists||[]).find(d=>d.id===id);
+const idOf = p => p.deezer_id||((st.playlists||{})[p.key]||{}).deezer_id||(st.deezer_playlists||[]).find(d=>d.title===p.name)?.id;
+function cover(name,id){const c=dzOf(id)?.cover;return c?`<img src="${esc(c)}" alt="" loading="lazy">`:sleeve(name)}
+async function openView(id,name){
+ const d=dzOf(id);name=name||d?.title||"";
+ $("#viewTitle").textContent=name;$("#vCover").innerHTML=cover(name,id);
+ $("#vLink").href=`https://www.deezer.com/playlist/${encodeURIComponent(id)}`;$("#vLink").style.display=demo?"none":"";
+ $("#vSearch").value="";$("#vMeta").textContent="";$("#vList").innerHTML=`<li class="meta" style="display:block">Chargement…</li>`;
+ $("#view").classList.add("on");$("#view").scrollTop=0;$("#view").dataset.id=id;
+ if(!tracks){
+  if(demo)tracks=DEMO_TRACKS;
+  else try{tracks=(await readFile("tracks.json")).data||{}}catch(e){tracks=null;$("#vList").innerHTML=`<li class="bad" style="display:block">${esc(e.message)}</li>`;return}
+ }
+ drawView();
+}
+function drawView(){
+ const id=$("#view").dataset.id,list=tracks?.[id];
+ if(!list){$("#vMeta").textContent="";$("#vList").innerHTML=`<li class="meta" style="display:block">Le contenu apparaîtra après la prochaine mise à jour.</li>`;return}
+ const q=$("#vSearch").value.trim().toLowerCase();
+ const shown=q?list.filter(x=>(x.t+" "+x.a).toLowerCase().includes(q)):list;
+ $("#vMeta").textContent=`${list.length} morceau${list.length>1?"x":""}`+(q?` · ${shown.length} trouvé${shown.length>1?"s":""}`:"");
+ $("#vList").innerHTML=shown.map(x=>`<li>${x.c?`<img src="${esc(IMG(x.c))}" alt="" loading="lazy">`:`<span class="ph"></span>`}
+  <div><div class="tt">${esc(x.t)}</div><div class="ta">${esc(x.a)}</div></div></li>`).join("")||`<li class="meta" style="display:block">Aucun résultat</li>`;
+}
 function stateOf(p){
  const s=(st.playlists||{})[p.key]||{};
  if(s.error)return["bad","Erreur : "+s.error];
@@ -248,7 +302,8 @@ function render(){
  $("#list").innerHTML=pl.length?pl.map(p=>{
   const [cls,txt]=stateOf(p),s=(st.playlists||{})[p.key]||{};
   const chips=[...(p.genres||[]).map(g=>GENRES_FR[g]||g),...(p.moods||[]).map(m=>MOOD_L[m]||m),p.tempo&&p.tempo!=="any"?TEMPO_L[p.tempo]:""].filter(Boolean);
-  return`<article class="card"><div class="sleeve">${sleeve(p.name)}</div><div>
+  const did=idOf(p);
+  return`<article class="card"><button type="button" class="sleeve" ${did?`data-view="${esc(did)}"`:"disabled"} aria-label="Voir les morceaux de ${esc(p.name)}">${cover(p.name,did)}</button><div>
    <div class="name">${esc(p.name)}</div>
    ${chips.length?`<div class="chips">${chips.map(c=>`<span class="chip">${esc(c)}</span>`).join("")}</div>`:""}
    <div class="state ${cls}"><span class="dot" style="background:currentColor"></span><span>${esc(txt)}</span></div>
@@ -256,13 +311,15 @@ function render(){
    ${(s.last_added||[]).length?`<details><summary>Derniers ajouts</summary><ul>${s.last_added.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></details>`:""}
   </div><div class="actions">
    <label class="toggle"><input type="checkbox" data-auto="${esc(p.key)}" ${p.auto?"checked":""}> Auto</label><span class="sp"></span>
+   ${did?`<button class="btn ghost" data-view="${esc(did)}">Morceaux</button>`:""}
    <button class="btn ghost" data-edit="${esc(p.key)}">Modifier</button>
    <button class="btn" data-run="${esc(p.key)}">Mettre à jour</button></div></article>`}).join("")
   :`<div class="empty">Aucune playlist pour l'instant. Crée-en une ou choisis une playlist Deezer ci-dessous.</div>`;
  const managed=new Set(pl.map(p=>p.deezer_id||((st.playlists||{})[p.key]||{}).deezer_id).filter(Boolean));
  const names=new Set(pl.map(p=>p.name));
  const others=(st.deezer_playlists||[]).filter(d=>!managed.has(d.id)&&!names.has(d.title));
- $("#others").innerHTML=others.length?others.map(d=>`<div class="other"><div><div style="font-weight:600">${esc(d.title)}</div>
+ $("#others").innerHTML=others.length?others.map(d=>`<div class="other" data-row="${esc(d.id)}"><button type="button" class="sleeve" data-view="${esc(d.id)}" aria-label="Voir les morceaux de ${esc(d.title)}">${cover(d.title,d.id)}</button>
+  <div class="txt"><div style="font-weight:600">${esc(d.title)}</div>
   <div class="meta" style="font-size:14px">${esc(d.nb)} morceaux</div></div><button class="btn" data-adopt="${esc(d.id)}">Automatiser</button></div>`).join("")
   :`<p class="meta">${st.deezer_playlists?"Toutes tes playlists sont déjà gérées.":"La liste apparaîtra après la première synchronisation."}</p>`;
 }
@@ -293,7 +350,9 @@ function openEdit(p,adoptId){
 function closeSheets(){document.querySelectorAll(".sheet").forEach(s=>s.classList.remove("on"))}
 
 document.addEventListener("click",async e=>{
- const t=e.target.closest("button");if(!t)return;
+ const t=e.target.closest("button");
+ if(!t){const r=e.target.closest("[data-row]");if(r)openView(r.dataset.row);return}
+ if(t.dataset.view)return openView(t.dataset.view);
  if(t.matches("[data-close]"))return closeSheets();
  if(t.dataset.g!==undefined){const g=t.dataset.g;form.genres=form.genres.includes(g)?form.genres.filter(x=>x!==g):[...form.genres,g];return drawPickers()}
  if(t.dataset.m){const m=t.dataset.m;form.moods=form.moods.includes(m)?form.moods.filter(x=>x!==m):[...form.moods,m];return drawPickers()}
@@ -322,6 +381,7 @@ $("#btnDelete").addEventListener("click",async()=>{
  cfg.playlists=cfg.playlists.filter(p=>p.key!==editing);delete t.dataset.sure;t.textContent="Ne plus gérer cette playlist";
  if(await saveCfg("Retire une playlist")){closeSheets();toast("Playlist retirée de la gestion auto")}
 });
+$("#vSearch").addEventListener("input",drawView);
 $("#btnNew").addEventListener("click",()=>openEdit(null));
 $("#btnAll").addEventListener("click",()=>runNow("all"));
 $("#btnRefresh").addEventListener("click",()=>{load();toast("Actualisé")});
