@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mes playlists auto</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: personnel, net, comme une appli de musique bien finie
+   IDEA: un bac à vinyles, chaque playlist est une pochette avec son étiquette d'état
+   PICTURE: les pochettes colorées générées à partir du nom de chaque playlist
+   COLOUR+TYPE: fond blanc / nuit, encre profonde, accent corail, vert pour "à jour"; Outfit
+   LAYOUT: une colonne, en-tête avec état global, cartes, feuilles d'édition plein écran */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121015);--card:light-dark(#f5f4f7,#1d1a22);--line:light-dark(#e4e1e8,#2c2833);
+--ink:light-dark(#15121b,#f3f0f6);--soft:light-dark(#625c6c,#a9a2b3);
+--acc:#ff4d2e;--accInk:#fff;--ok:light-dark(#0f8a5f,#3fd197);--warn:light-dark(#b26a00,#ffb547);--bad:light-dark(#c62828,#ff6b6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:720px;margin:0 auto;padding:20px max(4vw,16px) 96px}
+header h1{font-size:34px;line-height:1.05;margin:8px 0 6px;font-weight:700;text-wrap:balance}
+.meta{color:var(--soft);font-size:15px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.btn.ghost{background:none}
+.btn.danger{color:var(--bad);background:none}
+.btn:disabled{opacity:.5}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.demo{background:light-dark(#fff1ec,#2b1a16);border:1px solid light-dark(#ffd2c4,#5a2e24);padding:12px 14px;border-radius:14px;margin:16px 0;font-size:15px}
+h2{font-size:20px;margin:30px 0 12px}
+.card{display:grid;grid-template-columns:76px minmax(0,1fr);gap:14px;background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px}
+.sleeve{width:76px;height:76px;border-radius:10px;position:relative;overflow:hidden;box-shadow:0 6px 14px -6px rgba(0,0,0,.45)}
+.sleeve svg{position:absolute;inset:0;width:100%;height:100%}
+.name{font-weight:600;font-size:18px;line-height:1.2}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{font-size:13px;padding:2px 9px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--soft)}
+.state{font-size:14px;display:flex;gap:7px;align-items:baseline}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;transform:translateY(1px)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.mute{color:var(--soft)}
+.actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:10px}
+.actions .sp{flex:1}
+details{font-size:14px;color:var(--soft);margin-top:4px}
+details li{margin:2px 0}
+.toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:500}
+.toggle input{appearance:none;width:46px;height:28px;border-radius:999px;background:var(--line);position:relative;margin:0;transition:background .2s}
+.toggle input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.toggle input:checked{background:var(--ok)}.toggle input:checked::after{left:21px}
+.other{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.empty{padding:22px;text-align:center;color:var(--soft);background:var(--card);border-radius:18px}
+.sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:10;display:none}
+.sheet.on{display:block}
+.sheet .wrap{padding-bottom:120px}
+label.f{display:block;font-weight:600;margin:20px 0 6px}
+.hint{font-size:14px;color:var(--soft);margin:-2px 0 8px}
+input[type=text],input[type=password],textarea,select{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+textarea{min-height:110px;resize:vertical}
+.pick{display:flex;flex-wrap:wrap;gap:8px}
+.pick button{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:15px}
+.pick button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pick small{opacity:.65;margin-left:4px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px max(4vw,16px) calc(12px + env(safe-area-inset-bottom))}
+.bar .row{max-width:720px;margin:0 auto;justify-content:flex-end}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:15px;z-index:20;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .25s}
+.toast.on{opacity:1}
+.info{font-size:14px;padding:10px 12px;border-radius:12px;background:var(--card);color:var(--soft);margin-top:8px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap" id="main">
+  <header>
+    <div class="top">
+      <span class="meta" id="sync"></span>
+      <button class="btn ghost" id="btnSettings">Réglages</button>
+    </div>
+    <h1>Mes playlists auto</h1>
+    <div class="meta" id="summary"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn pri" id="btnNew">+ Nouvelle playlist</button>
+      <button class="btn" id="btnAll">Tout mettre à jour</button>
+      <button class="btn ghost" id="btnRefresh">Actualiser</button>
+    </div>
+  </header>
+  <div id="demo"></div>
+  <h2>Playlists gérées</h2>
+  <div id="list"></div>
+  <h2>Tes autres playlists Deezer</h2>
+  <p class="hint">Choisis-en une pour qu'elle se remplisse aussi toute seule.</p>
+  <div id="others"></div>
+</div>
+
+<!-- Éditeur de playlist -->
+<div class="sheet" id="edit" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+  <div class="wrap">
+    <div class="top"><h1 id="editTitle" style="font-size:28px">Nouvelle playlist</h1>
+      <button class="btn ghost" data-close>Fermer</button></div>
+    <label class="f" for="fTarget">Playlist Deezer</label>
+    <select id="fTarget"></select>
+    <label class="f" for="fName">Nom</label>
+    <input type="text" id="fName" placeholder="Ex. Chill du dimanche">
+    <label class="f" for="fDesc">Description</label>
+    <p class="hint">Décris l'esprit de la playlist avec tes mots. L'IA s'en sert pour choisir les morceaux.</p>
+    <textarea id="fDesc" placeholder="Ex. Musique douce pour le dimanche matin, plutôt acoustique, voix calmes, pas de gros beats. Du français et de l'anglais."></textarea>
+    <div id="aiInfo"></div>
+    <label class="f">Genres</label>
+    <p class="hint">Les chiffres indiquent combien de tes coups de cœur sont de ce genre.</p>
+    <div class="pick" id="fGenres"></div>
+    <label class="f">Ambiances</label>
+    <div class="pick" id="fMoods"></div>
+    <label class="f">Rythme</label>
+    <div class="pick" id="fTempo"></div>
+    <label class="f">Options</label>
+    <label class="toggle"><input type="checkbox" id="fAuto"> Mise à jour auto à chaque nouveau coup de cœur</label><br>
+    <label class="toggle" id="privWrap"><input type="checkbox" id="fPrivate"> Playlist privée sur Deezer</label>
+    <div style="margin-top:24px"><button class="btn danger" id="btnDelete">Ne plus gérer cette playlist</button></div>
+    <p class="hint" id="delHint" style="margin-top:6px">La playlist reste sur Deezer avec ses morceaux ; elle n'est simplement plus mise à jour.</p>
+  </div>
+  <div class="bar"><div class="row">
+    <button class="btn ghost" data-close>Annuler</button>
+    <button class="btn pri" id="btnSave">Enregistrer</button>
+  </div></div>
+</div>
+
+<!-- Réglages de connexion -->
+<div class="sheet" id="settings" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <div class="wrap">
+    <div class="top"><h1 id="setTitle" style="font-size:28px">Connexion</h1>
+      <button class="btn ghost" data-close>Fermer</button></div>
+    <p class="hint">Ces infos restent uniquement dans ce navigateur. Elles permettent à la page de lire et d'enregistrer tes réglages dans ton dépôt GitHub privé.</p>
+    <label class="f" for="sUser">Nom d'utilisateur GitHub</label>
+    <input type="text" id="sUser" autocomplete="username" autocapitalize="off" spellcheck="false">
+    <label class="f" for="sRepo">Nom du dépôt privé</label>
+    <input type="text" id="sRepo" placeholder="deezer-auto-playlist" autocapitalize="off" spellcheck="false">
+    <label class="f" for="sToken">Clé d'accès GitHub (token)</label>
+    <input type="password" id="sToken" autocomplete="off" spellcheck="false">
+    <p class="hint" style="margin-top:6px">Voir l'étape 5 du guide pour la créer.</p>
+    <div class="row" style="margin-top:20px">
+      <button class="btn pri" id="btnConnect">Se connecter</button>
+      <button class="btn danger" id="btnLogout">Effacer</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const GENRES_FR = {"Pop":"Pop","Rap/Hip Hop":"Rap / Hip-hop","Rock":"Rock","Dance":"Dance","R&B":"R&B","Alternative":"Alternatif",
+"Electro":"Électro","Folk":"Folk","Reggae":"Reggae","Jazz":"Jazz","Country":"Country","Classical":"Classique","Films/Games":"Films / Jeux vidéo",
+"Metal":"Metal","Soul & Funk":"Soul & Funk","African Music":"Musique africaine","Asian Music":"Musique asiatique","Blues":"Blues",
+"Brazilian Music":"Musique brésilienne","Indian Music":"Musique indienne","Kids":"Enfants","Latin Music":"Musique latine",
+"Reggaeton":"Reggaeton","Salsa":"Salsa","Cumbia":"Cumbia","Christian":"Chrétien","Traditional Mexicano":"Musique mexicaine"};
+const MOODS = [["chill","Chill"],["sport","Sport"],["fete","Fête"],["energique","Énergique"],["joyeux","Joyeux"],["triste","Mélancolique"],
+["romantique","Romantique"],["concentration","Concentration"],["acoustique","Acoustique"],["ete","Été"],["nuit","Nuit"],["lofi","Lo-fi"]];
+const TEMPOS = [["any","Peu importe"],["slow","Lent"],["medium","Moyen"],["fast","Rapide"]];
+const MOOD_L = Object.fromEntries(MOODS), TEMPO_L = Object.fromEntries(TEMPOS);
+
+const DEMO_CFG = {playlists:[
+ {key:"p1",name:"Chill du dimanche",description:"Douceur du dimanche matin, acoustique, voix calmes.",genres:["Folk","R&B"],moods:["chill","acoustique"],tempo:"slow",auto:true,private:true,updated_at:"2026-11-28T09:00:00Z"},
+ {key:"p2",name:"Sport",description:"",genres:["Rap/Hip Hop","Dance"],moods:["sport","energique"],tempo:"fast",auto:true,private:true,updated_at:"2026-11-20T09:00:00Z"},
+ {key:"p3",name:"Soirée entre potes",description:"Ambiance apéro qui monte doucement.",genres:["Pop","Dance"],moods:["fete"],tempo:"any",auto:false,private:false,updated_at:"2026-11-29T10:30:00Z"}]};
+const ago = m => new Date(Date.now()-m*60000).toISOString();
+const DEMO_ST = {last_run:ago(14),favorites_count:842,ai_enabled:true,lastfm_enabled:true,last_new_favorite:ago(75),
+ genres_in_favorites:{"Pop":231,"Rap/Hip Hop":198,"Dance":96,"R&B":74,"Electro":61,"Alternative":52,"Rock":40,"Soul & Funk":28,"Folk":19,"Reggae":12,"Jazz":9},
+ deezer_playlists:[{id:"11",title:"Chill du dimanche",nb:58},{id:"12",title:"Sport",nb:121},{id:"13",title:"Road trip été",nb:44},{id:"14",title:"Années 2000",nb:87}],
+ playlists:{p1:{last_check:ago(14),last_update:ago(74),added_last:3,added_total:58,deezer_id:"11",nb_tracks:58,mode:"ia",last_added:["Artiste A – Morceau doux","Artiste B – Matin calme","Artiste C – Guitare sèche"]},
+  p2:{last_check:ago(14),last_update:ago(60*24*3),added_last:5,added_total:121,deezer_id:"12",nb_tracks:121,mode:"regles"},
+  p3:{last_check:ago(60*30),error:null}}};
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+
+let conn = {user:store.get("gh_user")||"",repo:store.get("gh_repo")||"",token:store.get("gh_token")||""};
+let demo = !(conn.user&&conn.repo&&conn.token);
+let cfg = {playlists:[]}, cfgSha = null, st = {}, branch = "main", editing = null, form = {};
+
+function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),3200)}
+function since(iso){if(!iso)return"";const m=Math.round((Date.now()-new Date(iso))/60000);
+ if(m<1)return"à l'instant";if(m<60)return`il y a ${m} min`;const h=Math.round(m/60);if(h<24)return`il y a ${h} h`;return`il y a ${Math.round(h/24)} j`}
+const b64enc = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const b64dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,"")),c=>c.charCodeAt(0)));
+
+async function gh(path,opt={}){
+ const r = await fetch(`https://api.github.com/repos/${encodeURIComponent(conn.user)}/${encodeURIComponent(conn.repo)}${path}`,{
+  ...opt,cache:"no-store",headers:{Authorization:`Bearer ${conn.token}`,Accept:"application/vnd.github+json",...(opt.body?{"Content-Type":"application/json"}:{})}});
+ if(r.status===404&&path.startsWith("/contents/"))return null;
+ if(!r.ok)throw new Error(r.status===401?"Clé GitHub refusée":r.status===404?"Dépôt introuvable":`GitHub ${r.status}`);
+ return r.status===204?{}:r.json();
+}
+async function readFile(p){const f=await gh(`/contents/${p}?ref=${branch}&t=${Date.now()}`);return f?{data:JSON.parse(b64dec(f.content)),sha:f.sha}:{data:null,sha:null}}
+
+async function load(){
+ if(demo){cfg=structuredClone(DEMO_CFG);st=structuredClone(DEMO_ST);render();return}
+ try{
+  const repo=await gh("");branch=repo.default_branch||"main";
+  const [c,s]=await Promise.all([readFile("config.json"),readFile("status.json")]);
+  cfg=c.data||{playlists:[]};cfg.playlists ||= [];cfgSha=c.sha;st=s.data||{};
+  render();
+ }catch(e){toast(e.message);render()}
+}
+async function saveCfg(msg){
+ if(demo){render();toast("Démo : rien n'est enregistré");return true}
+ try{
+  const body={message:msg,content:b64enc(JSON.stringify(cfg,null,1)+"\n"),branch};if(cfgSha)body.sha=cfgSha;
+  const r=await gh("/contents/config.json",{method:"PUT",body:JSON.stringify(body)});cfgSha=r.content.sha;render();return true;
+ }catch(e){toast("Échec de l'enregistrement : "+e.message+". Actualise et réessaie.");return false}
+}
+async function runNow(key){
+ if(demo){toast("Démo : la mise à jour se lancerait maintenant");return}
+ try{await gh("/actions/workflows/sync.yml/dispatches",{method:"POST",body:JSON.stringify({ref:branch,inputs:{playlist:key}})});
+  toast("Mise à jour lancée, résultat dans 1 à 3 min");pollUntil(Date.now()+4*60000)}
+ catch(e){toast("Impossible de lancer : "+e.message)}
+}
+function pollUntil(end){clearTimeout(pollUntil.h);pollUntil.h=setTimeout(async()=>{await load();if(Date.now()<end)pollUntil(end)},30000)}
+
+function sleeve(name){
+ let h=0;for(const c of name)h=(h*31+c.charCodeAt(0))>>>0;
+ const a=h%360,b=(a+40+(h>>8)%80)%360,cx=20+(h>>4)%60,cy=20+(h>>10)%60;
+ return`<svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="g${h}" x1="0" y1="0" x2="1" y2="1">
+ <stop offset="0" stop-color="hsl(${a} 75% 58%)"/><stop offset="1" stop-color="hsl(${b} 70% 32%)"/></linearGradient></defs>
+ <rect width="100" height="100" fill="url(#g${h})"/><circle cx="${cx}" cy="${cy}" r="30" fill="hsl(${b} 80% 80% / .35)"/>
+ <circle cx="${100-cx/2}" cy="${100-cy/3}" r="16" fill="#fff" fill-opacity=".18"/>
+ <text x="10" y="88" font-family="Outfit,sans-serif" font-weight="700" font-size="30" fill="#fff">${esc(name.trim().slice(0,2))}</text></svg>`;
+}
+function stateOf(p){
+ const s=(st.playlists||{})[p.key]||{};
+ if(s.error)return["bad","Erreur : "+s.error];
+ if(!s.last_check)return["mute",p.auto?"Pas encore synchronisée, première mise à jour dans l'heure":"Jamais synchronisée"];
+ if(p.updated_at&&p.updated_at>s.last_check)return["warn",p.auto?"Réglages modifiés, prise en compte dans l'heure":"Réglages modifiés, lance une mise à jour"];
+ if(s.last_update&&(Date.now()-new Date(s.last_update))<36e5*24&&s.added_last)
+  return["ok",`+${s.added_last} morceau${s.added_last>1?"x":""} ${since(s.last_update)} · vérifiée ${since(s.last_check)}`];
+ return["ok",`À jour · vérifiée ${since(s.last_check)}${s.last_update?" · dernier ajout "+since(s.last_update):""}`];
+}
+function render(){
+ $("#demo").innerHTML=demo?`<div class="demo"><b>Mode démo</b> : données d'exemple. Ouvre <b>Réglages</b> pour connecter ton compte.</div>`:"";
+ $("#sync").textContent=st.last_run?`Dernière vérification ${since(st.last_run)}`:"";
+ $("#summary").textContent=[st.favorites_count!=null?`${st.favorites_count} coups de cœur`:"",
+  st.last_new_favorite?`dernier nouveau coup de cœur repéré ${since(st.last_new_favorite)}`:"",
+  st.error?"⚠ "+st.error:""].filter(Boolean).join(" · ");
+ const pl=cfg.playlists;
+ $("#list").innerHTML=pl.length?pl.map(p=>{
+  const [cls,txt]=stateOf(p),s=(st.playlists||{})[p.key]||{};
+  const chips=[...(p.genres||[]).map(g=>GENRES_FR[g]||g),...(p.moods||[]).map(m=>MOOD_L[m]||m),p.tempo&&p.tempo!=="any"?TEMPO_L[p.tempo]:""].filter(Boolean);
+  return`<article class="card"><div class="sleeve">${sleeve(p.name)}</div><div>
+   <div class="name">${esc(p.name)}</div>
+   ${chips.length?`<div class="chips">${chips.map(c=>`<span class="chip">${esc(c)}</span>`).join("")}</div>`:""}
+   <div class="state ${cls}"><span class="dot" style="background:currentColor"></span><span>${esc(txt)}</span></div>
+   ${s.nb_tracks!=null?`<div class="meta" style="font-size:14px">${s.nb_tracks} morceaux${s.mode?` · tri par ${s.mode==="ia"?"IA + description":"genres et ambiances"}`:""}</div>`:""}
+   ${(s.last_added||[]).length?`<details><summary>Derniers ajouts</summary><ul>${s.last_added.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></details>`:""}
+  </div><div class="actions">
+   <label class="toggle"><input type="checkbox" data-auto="${esc(p.key)}" ${p.auto?"checked":""}> Auto</label><span class="sp"></span>
+   <button class="btn ghost" data-edit="${esc(p.key)}">Modifier</button>
+   <button class="btn" data-run="${esc(p.key)}">Mettre à jour</button></div></article>`}).join("")
+  :`<div class="empty">Aucune playlist pour l'instant. Crée-en une ou choisis une playlist Deezer ci-dessous.</div>`;
+ const managed=new Set(pl.map(p=>p.deezer_id||((st.playlists||{})[p.key]||{}).deezer_id).filter(Boolean));
+ const names=new Set(pl.map(p=>p.name));
+ const others=(st.deezer_playlists||[]).filter(d=>!managed.has(d.id)&&!names.has(d.title));
+ $("#others").innerHTML=others.length?others.map(d=>`<div class="other"><div><div style="font-weight:600">${esc(d.title)}</div>
+  <div class="meta" style="font-size:14px">${esc(d.nb)} morceaux</div></div><button class="btn" data-adopt="${esc(d.id)}">Automatiser</button></div>`).join("")
+  :`<p class="meta">${st.deezer_playlists?"Toutes tes playlists sont déjà gérées.":"La liste apparaîtra après la première synchronisation."}</p>`;
+}
+
+function genreOptions(){
+ const counts=st.genres_in_favorites||{};const all=new Set([...Object.keys(counts),...Object.keys(GENRES_FR)]);
+ return[...all].sort((a,b)=>(counts[b]||0)-(counts[a]||0)||(GENRES_FR[a]||a).localeCompare(GENRES_FR[b]||b,"fr"))
+  .map(g=>[g,GENRES_FR[g]||g,counts[g]||0]);
+}
+function drawPickers(){
+ $("#fGenres").innerHTML=genreOptions().map(([g,l,n])=>`<button type="button" data-g="${esc(g)}" aria-pressed="${form.genres.includes(g)}">${esc(l)}${n?`<small>${n}</small>`:""}</button>`).join("");
+ $("#fMoods").innerHTML=MOODS.map(([k,l])=>`<button type="button" data-m="${k}" aria-pressed="${form.moods.includes(k)}">${l}</button>`).join("");
+ $("#fTempo").innerHTML=TEMPOS.map(([k,l])=>`<button type="button" data-t="${k}" aria-pressed="${form.tempo===k}">${l}</button>`).join("");
+}
+function openEdit(p,adoptId){
+ editing=p?p.key:null;
+ const s=p?(st.playlists||{})[p.key]||{}:{};
+ form=p?structuredClone(p):{name:"",description:"",genres:[],moods:[],tempo:"any",auto:true,private:true,deezer_id:adoptId||null};
+ if(adoptId)form.name=(st.deezer_playlists||[]).find(d=>d.id===adoptId)?.title||"";
+ $("#editTitle").textContent=p?"Modifier la playlist":adoptId?"Automatiser une playlist":"Nouvelle playlist";
+ const cur=form.deezer_id||s.deezer_id||"";
+ $("#fTarget").innerHTML=`<option value="">Créer une nouvelle playlist</option>`+(st.deezer_playlists||[]).map(d=>`<option value="${esc(d.id)}" ${d.id===cur?"selected":""}>${esc(d.title)}</option>`).join("");
+ $("#fName").value=form.name;$("#fDesc").value=form.description||"";$("#fAuto").checked=form.auto!==false;$("#fPrivate").checked=form.private!==false;
+ $("#privWrap").style.display=cur?"none":"";$("#btnDelete").style.display=$("#delHint").style.display=p?"":"none";
+ $("#aiInfo").innerHTML=st.ai_enabled===false?`<div class="info">L'IA n'est pas activée : la description sera gardée, mais seuls les genres, ambiances et rythme serviront au tri. Voir le guide pour l'activer.</div>`:"";
+ drawPickers();$("#edit").classList.add("on");$("#edit").scrollTop=0;
+}
+function closeSheets(){document.querySelectorAll(".sheet").forEach(s=>s.classList.remove("on"))}
+
+document.addEventListener("click",async e=>{
+ const t=e.target.closest("button");if(!t)return;
+ if(t.matches("[data-close]"))return closeSheets();
+ if(t.dataset.g!==undefined){const g=t.dataset.g;form.genres=form.genres.includes(g)?form.genres.filter(x=>x!==g):[...form.genres,g];return drawPickers()}
+ if(t.dataset.m){const m=t.dataset.m;form.moods=form.moods.includes(m)?form.moods.filter(x=>x!==m):[...form.moods,m];return drawPickers()}
+ if(t.dataset.t){form.tempo=t.dataset.t;return drawPickers()}
+ if(t.dataset.edit)return openEdit(cfg.playlists.find(p=>p.key===t.dataset.edit));
+ if(t.dataset.adopt)return openEdit(null,t.dataset.adopt);
+ if(t.dataset.run)return runNow(t.dataset.run);
+});
+document.addEventListener("change",async e=>{
+ const k=e.target.dataset.auto;if(!k)return;const p=cfg.playlists.find(x=>x.key===k);if(!p)return;
+ p.auto=e.target.checked;if(await saveCfg(`${p.auto?"Active":"Désactive"} l'auto : ${p.name}`))toast(p.auto?"Mise à jour auto activée":"Mise à jour auto désactivée");
+});
+$("#fTarget").addEventListener("change",e=>{const id=e.target.value;$("#privWrap").style.display=id?"none":"";
+ if(id&&!$("#fName").value.trim())$("#fName").value=(st.deezer_playlists||[]).find(d=>d.id===id)?.title||""});
+$("#btnSave").addEventListener("click",async()=>{
+ const name=$("#fName").value.trim();if(!name){toast("Donne un nom à la playlist");$("#fName").focus();return}
+ const p={...form,name,description:$("#fDesc").value.trim(),auto:$("#fAuto").checked,private:$("#fPrivate").checked,
+  deezer_id:$("#fTarget").value||null,updated_at:new Date().toISOString().replace(/\.\d+Z$/,"Z")};
+ if(!p.genres.length&&!p.moods.length&&p.tempo==="any"&&!(p.description&&st.ai_enabled)){toast("Choisis au moins un genre, une ambiance ou un rythme");return}
+ if(editing){const i=cfg.playlists.findIndex(x=>x.key===editing);cfg.playlists[i]=p}
+ else{p.key="p"+Date.now().toString(36);cfg.playlists.push(p)}
+ if(await saveCfg(`${editing?"Modifie":"Ajoute"} la playlist ${name}`)){closeSheets();toast(p.auto?"Enregistré, mise à jour dans l'heure (ou appuie sur « Mettre à jour »)":"Enregistré")}
+});
+$("#btnDelete").addEventListener("click",async()=>{
+ const t=$("#btnDelete");if(!t.dataset.sure){t.dataset.sure="1";t.textContent="Confirmer : ne plus gérer";setTimeout(()=>{delete t.dataset.sure;t.textContent="Ne plus gérer cette playlist"},4000);return}
+ cfg.playlists=cfg.playlists.filter(p=>p.key!==editing);delete t.dataset.sure;t.textContent="Ne plus gérer cette playlist";
+ if(await saveCfg("Retire une playlist")){closeSheets();toast("Playlist retirée de la gestion auto")}
+});
+$("#btnNew").addEventListener("click",()=>openEdit(null));
+$("#btnAll").addEventListener("click",()=>runNow("all"));
+$("#btnRefresh").addEventListener("click",()=>{load();toast("Actualisé")});
+$("#btnSettings").addEventListener("click",()=>{$("#sUser").value=conn.user;$("#sRepo").value=conn.repo||"deezer-auto-playlist";$("#sToken").value=conn.token;$("#settings").classList.add("on")});
+$("#btnConnect").addEventListener("click",async()=>{
+ conn={user:$("#sUser").value.trim(),repo:$("#sRepo").value.trim(),token:$("#sToken").value.trim()};
+ if(!conn.user||!conn.repo||!conn.token){toast("Remplis les trois champs");return}
+ store.set("gh_user",conn.user);store.set("gh_repo",conn.repo);store.set("gh_token",conn.token);demo=false;closeSheets();await load();
+ if(!demo&&cfgSha!==undefined)toast("Connecté");
+});
+$("#btnLogout").addEventListener("click",()=>{["gh_user","gh_repo","gh_token"].forEach(k=>store.set(k,null));conn={user:"",repo:"",token:""};demo=true;closeSheets();load();toast("Connexion effacée")});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheets()});
+load();setInterval(()=>{if(!document.hidden&&!demo)load()},120000);
+}
+</script>
+</body>
+</html>
