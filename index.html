@@ -45,7 +45,18 @@ button.sleeve{padding:0;border:0;background:none;cursor:pointer}
 .hero .sleeve{width:132px;height:132px;border-radius:14px;flex:none}
 .hero h1{font-size:26px;margin:0 0 4px;overflow-wrap:anywhere}
 .tracks{list-style:none;margin:0;padding:0}
-.tracks li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.tracks li{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.tracks li[data-song]{cursor:pointer}
+.tracks li[data-song]:hover .tt{color:var(--acc)}
+.cnt{min-width:34px;height:28px;padding:0 8px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-weight:600;font-size:14px;display:grid;place-items:center}
+.cnt.zero{color:var(--soft)}
+.vtools{display:flex;gap:8px;margin-bottom:8px}.vtools .search{flex:1;margin:0}.vtools select{width:auto;max-width:45%}
+.plist{list-style:none;margin:0;padding:0}
+.plist li{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.plist .sleeve{width:44px;height:44px;border-radius:6px;flex:none}
+.plist label{display:flex;align-items:center;gap:12px;flex:1;cursor:pointer;min-height:44px}
+.plist input{width:22px;height:22px;accent-color:var(--acc);flex:none}
+.tag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--card);color:var(--soft);margin-left:auto;white-space:nowrap}
 .tracks img,.tracks .ph{width:48px;height:48px;border-radius:6px;object-fit:cover;background:var(--card);display:block}
 .tracks .tt{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tracks .ta{color:var(--soft);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -179,9 +190,24 @@ textarea{min-height:110px;resize:vertical}
     <div class="hero"><div class="sleeve" id="vCover"></div>
       <div><h1 id="viewTitle"></h1><div class="meta" id="vMeta"></div>
       <a class="meta" id="vLink" target="_blank" rel="noopener">Ouvrir dans Deezer ↗</a></div></div>
-    <input type="text" class="search" id="vSearch" placeholder="Rechercher un titre ou un artiste" autocomplete="off">
+    <div class="vtools"><input type="text" class="search" id="vSearch" placeholder="Rechercher" autocomplete="off" aria-label="Rechercher un titre ou un artiste">
+      <select id="vSort" aria-label="Trier"><option value="recent">Ajout récent</option><option value="most">Dans le + de playlists</option><option value="least">Dans le − de playlists</option></select></div>
     <ul class="tracks" id="vList"></ul>
   </div>
+</div>
+
+<!-- Détail d'un morceau -->
+<div class="sheet" id="song" role="dialog" aria-modal="true" aria-labelledby="songTitle" style="z-index:12">
+  <div class="wrap">
+    <div class="top"><span></span><button class="btn ghost" id="songClose">Retour</button></div>
+    <div class="hero"><div class="sleeve" id="sCover"></div>
+      <div><h1 id="songTitle"></h1><div class="meta" id="sArtist"></div><div class="meta" id="sAlbum"></div></div></div>
+    <h2 id="sInTitle"></h2>
+    <ul class="plist" id="sIn"></ul>
+    <h2>Ajouter à d'autres playlists</h2>
+    <ul class="plist" id="sAdd"></ul>
+  </div>
+  <div class="bar"><div class="row"><button class="btn pri" id="sAddBtn" disabled>Ajouter</button></div></div>
 </div>
 
 <div class="dlg" id="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlgT" aria-describedby="dlgM">
@@ -215,8 +241,8 @@ const DEMO_ST = {last_run:ago(14),favorites_count:842,ai_enabled:true,lastfm_ena
   p2:{last_check:ago(14),last_update:ago(60*24*3),added_last:5,added_total:121,deezer_id:"12",nb_tracks:121,mode:"regles"},
   p3:{last_check:ago(60*30),error:null}}};
 
-const DEMO_TRACKS = {"11":[{t:"Morceau doux",a:"Artiste A"},{t:"Matin calme",a:"Artiste B"},{t:"Guitare sèche",a:"Artiste C"}],
- "favorites":[{t:"Nouveau coup de cœur",a:"Artiste G",d:1795949867},{t:"Morceau doux",a:"Artiste A",d:1790000000}],"12":[{t:"Pump it",a:"Artiste D"}],"13":[{t:"Route du soleil",a:"Artiste E"}],"14":[{t:"Tube 2003",a:"Artiste F"}]};
+const DEMO_TRACKS = {"11":[{id:"s1",t:"Morceau doux",a:"Artiste A",al:"Album A"},{id:"s2",t:"Matin calme",a:"Artiste B"},{id:"s3",t:"Guitare sèche",a:"Artiste C"}],
+ "favorites":[{id:"s7",t:"Nouveau coup de cœur",a:"Artiste G",al:"Album G",d:1795949867},{id:"s1",t:"Morceau doux",a:"Artiste A",al:"Album A",d:1790000000}],"12":[{id:"s4",t:"Pump it",a:"Artiste D"}],"13":[{t:"Route du soleil",a:"Artiste E"}],"14":[{t:"Tube 2003",a:"Artiste F"}]};
 const IMG = (md5,size=120) => md5?`https://cdn-images.dzcdn.net/images/cover/${md5}/${size}x${size}-000000-80-0-0.jpg`:"";
 
 const $ = s => document.querySelector(s);
@@ -257,7 +283,7 @@ async function gh(path,opt={}){
 async function readFile(p){const f=await gh(`/contents/${p}?ref=${branch}&t=${Date.now()}`);return f?{data:JSON.parse(b64dec(f.content)),sha:f.sha}:{data:null,sha:null}}
 
 async function load(){
- tracks=null;
+ tracks=null;countCache=null;
  if(demo){cfg=structuredClone(DEMO_CFG);st=structuredClone(DEMO_ST);render();return}
  try{
   const repo=await gh("");branch=repo.default_branch||"main";
@@ -310,18 +336,73 @@ async function openView(id,name){
  $("#view").classList.add("on");$("#view").scrollTop=0;$("#view").dataset.id=id;
  if(!tracks){
   if(demo)tracks=DEMO_TRACKS;
-  else try{tracks=(await readFile("tracks.json")).data||{}}catch(e){tracks=null;$("#vList").innerHTML=`<li class="bad" style="display:block">${esc(e.message)}</li>`;return}
+  else try{[tracks]=await Promise.all([readFile("tracks.json").then(r=>r.data||{}),loadReqs()]);countCache=null}catch(e){tracks=null;$("#vList").innerHTML=`<li class="bad" style="display:block">${esc(e.message)}</li>`;return}
  }
  drawView();
+}
+// Ajouts manuels demandés (requests.json) et appartenance des morceaux aux playlists
+let reqs = {data:{add:[]},sha:null};
+async function loadReqs(){if(demo)return;try{const r=await readFile("requests.json");reqs={data:r.data||{add:[]},sha:r.sha};reqs.data.add ||= []}catch(e){}}
+const pendingReqs = () => reqs.data.add.filter(r=>!(st.requests_done||[]).includes(r.id));
+function membership(songId){ // [{id, pending}]
+ const out=[];for(const d of st.deezer_playlists||[])if((tracks?.[d.id]||[]).some(x=>x.id===songId))out.push({id:d.id});
+ for(const r of pendingReqs())if(r.song===songId)for(const pid of r.playlists)if(!out.some(o=>o.id===pid))out.push({id:pid,pending:true});
+ return out;
+}
+let countCache=null;
+function counts(){ // nombre de playlists contenant chaque morceau
+ if(countCache)return countCache;const c={};
+ for(const d of st.deezer_playlists||[])for(const x of new Set((tracks?.[d.id]||[]).map(x=>x.id)))c[x]=(c[x]||0)+1;
+ for(const r of pendingReqs())for(const pid of r.playlists)if(!(tracks?.[pid]||[]).some(x=>x.id===r.song))c[r.song]=(c[r.song]||0)+1;
+ return countCache=c;
 }
 function drawView(){
  const id=$("#view").dataset.id,list=tracks?.[id];
  if(!list){$("#vMeta").textContent="";$("#vList").innerHTML=`<li class="meta" style="display:block">Le contenu apparaîtra après la prochaine mise à jour.</li>`;return}
- const q=$("#vSearch").value.trim().toLowerCase();
- const shown=q?list.filter(x=>(x.t+" "+x.a).toLowerCase().includes(q)):list;
+ const q=$("#vSearch").value.trim().toLowerCase(),sort=$("#vSort").value,cnt=counts();
+ let shown=q?list.filter(x=>(x.t+" "+x.a+" "+(x.al||"")).toLowerCase().includes(q)):list.slice();
+ if(sort!=="recent"){const k=sort==="most"?-1:1;shown=shown.map((x,i)=>[x,i]).sort((a,b)=>k*((cnt[a[0].id]||0)-(cnt[b[0].id]||0))||a[1]-b[1]).map(a=>a[0])}
  $("#vMeta").textContent=`${list.length} morceau${list.length>1?"x":""}`+(q?` · ${shown.length} trouvé${shown.length>1?"s":""}`:"");
- $("#vList").innerHTML=shown.map(x=>`<li>${x.c?`<img src="${esc(IMG(x.c))}" alt="" loading="lazy">`:`<span class="ph"></span>`}
-  <div><div class="tt">${esc(x.t)}</div><div class="ta">${esc(x.a)}${x.d?` · ajouté le ${new Date(x.d*1000).toLocaleDateString("fr-FR")}`:""}</div></div></li>`).join("")||`<li class="meta" style="display:block">Aucun résultat</li>`;
+ $("#vList").innerHTML=shown.map(x=>{const n=cnt[x.id]||0;
+  return`<li ${x.id?`data-song="${esc(x.id)}" tabindex="0" role="button"`:""}>${x.c?`<img src="${esc(IMG(x.c))}" alt="" loading="lazy">`:`<span class="ph"></span>`}
+  <div><div class="tt">${esc(x.t)}</div><div class="ta">${esc(x.a)}${x.d?` · ajouté le ${new Date(x.d*1000).toLocaleDateString("fr-FR")}`:""}</div></div>
+  ${sort!=="recent"?`<span class="cnt ${n?"":"zero"}" title="Dans ${n} playlist${n>1?"s":""}" aria-label="Dans ${n} playlist${n>1?"s":""}">${n}</span>`:"<span></span>"}</li>`}).join("")||`<li class="meta" style="display:block">Aucun résultat</li>`;
+}
+// Détail d'un morceau
+let song=null,chosen=new Set();
+function findSong(sid){for(const k of Object.keys(tracks||{})){const x=(tracks[k]||[]).find(x=>x.id===sid);if(x)return x}return null}
+async function openSong(sid){
+ song=findSong(sid);if(!song)return;chosen=new Set();
+ $("#songTitle").textContent=song.t;$("#sArtist").textContent=song.a;$("#sAlbum").textContent=song.al?`Album : ${song.al}`:"";
+ $("#sCover").innerHTML=song.c?`<img src="${esc(IMG(song.c,250))}" alt="">`:sleeve(song.t);
+ drawSong();$("#song").classList.add("on");$("#song").scrollTop=0;
+ await loadReqs();countCache=null;drawSong();
+}
+function plRow(d,extra){return`${d.cover?`<span class="sleeve"><img src="${esc(d.cover)}" alt="" loading="lazy"></span>`:`<span class="sleeve">${sleeve(d.title)}</span>`}<span style="flex:1">${esc(d.title)}</span>${extra||""}`}
+function drawSong(){
+ const mem=membership(song.id),ids=new Set(mem.map(m=>m.id));
+ $("#sInTitle").textContent=mem.length?`Dans ${mem.length} de tes playlists`:"Dans aucune de tes playlists";
+ $("#sIn").innerHTML=mem.map(m=>{const d=dzOf(m.id)||{id:m.id,title:"Playlist"};return`<li>${plRow(d,m.pending?`<span class="tag">ajout en attente</span>`:"")}</li>`}).join("")||`<li class="meta">Pas encore rangé dans une playlist.</li>`;
+ const rest=(st.deezer_playlists||[]).filter(d=>!ids.has(d.id));
+ $("#sAdd").innerHTML=rest.map(d=>`<li><label><input type="checkbox" data-pl="${esc(d.id)}" ${chosen.has(d.id)?"checked":""}>${plRow(d)}</label></li>`).join("")||`<li class="meta">Il est déjà dans toutes tes playlists.</li>`;
+ $("#sAddBtn").disabled=!chosen.size;$("#sAddBtn").textContent=chosen.size?`Ajouter à ${chosen.size} playlist${chosen.size>1?"s":""}`:"Ajouter";
+}
+async function addSong(){
+ const names=[...chosen].map(id=>`« ${dzOf(id)?.title||id} »`).join(", ");
+ if(!await ask("Ajouter ce morceau ?",`« ${song.t} » de ${song.a} sera ajouté à ${names}.`,"Ajouter"))return;
+ const req={id:"r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),song:song.id,playlists:[...chosen],at:new Date().toISOString()};
+ if(demo){reqs.data.add.push(req);countCache=null;chosen=new Set();drawSong();drawView();return info("Mode démo","En vrai, le morceau serait ajouté maintenant.")}
+ $("#sAddBtn").disabled=true;
+ try{
+  await loadReqs();
+  const done=new Set(st.requests_done||[]);
+  const data={add:[...reqs.data.add.filter(r=>!done.has(r.id)),req]}; // on garde le fichier petit
+  const body={message:`Ajout manuel : ${song.a} – ${song.t}`,content:b64enc(JSON.stringify(data,null,1)+"\n"),branch};if(reqs.sha)body.sha=reqs.sha;
+  const r=await gh("/contents/requests.json",{method:"PUT",body:JSON.stringify(body)});reqs={data,sha:r.content.sha};
+ }catch(e){drawSong();return info("Échec de l'ajout",e.message+". Réessaie dans un instant.")}
+ chosen=new Set();countCache=null;drawSong();drawView();
+ try{await dispatch("all");info("Ajout lancé ✓","Le morceau sera dans ta playlist Deezer d'ici 1 à 3 minutes.")}
+ catch(e){info("Ajout enregistré","Il sera fait au prochain passage automatique (toutes les heures). "+e.message)}
 }
 const favCover=()=>st.favorites_cover?`<img src="${esc(st.favorites_cover)}" alt="" loading="lazy">`:sleeve("♥ Coups de cœur");
 function stateOf(p){
@@ -439,6 +520,12 @@ $("#btnDelete").addEventListener("click",async()=>{
  if(await saveCfg("Retire une playlist")){closeSheets();toast("Playlist retirée de la gestion auto")}
 });
 $("#vSearch").addEventListener("input",drawView);
+$("#vSort").addEventListener("change",drawView);
+$("#vList").addEventListener("click",e=>{const li=e.target.closest("[data-song]");if(li)openSong(li.dataset.song)});
+$("#vList").addEventListener("keydown",e=>{const li=e.target.closest("[data-song]");if(li&&(e.key==="Enter"||e.key===" ")){e.preventDefault();openSong(li.dataset.song)}});
+$("#sAdd").addEventListener("change",e=>{const id=e.target.dataset.pl;if(!id)return;e.target.checked?chosen.add(id):chosen.delete(id);drawSong()});
+$("#songClose").addEventListener("click",()=>$("#song").classList.remove("on"));
+$("#sAddBtn").addEventListener("click",addSong);
 $("#btnNew").addEventListener("click",()=>openEdit(null));
 $("#btnAll").addEventListener("click",()=>runNow("all"));
 $("#btnRefresh").addEventListener("click",()=>{load();toast("Actualisé")});
@@ -451,7 +538,8 @@ $("#btnConnect").addEventListener("click",async()=>{
 });
 $("#btnLogout").addEventListener("click",async()=>{
  if(!await ask("Effacer la connexion ?","Ton token GitHub sera retiré de ce navigateur. Il faudra le recoller pour te reconnecter.","Effacer"))return;["gh_user","gh_repo","gh_token"].forEach(k=>store.set(k,null));conn={user:"",repo:"",token:""};demo=true;closeSheets();load();toast("Connexion effacée")});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#dlg").classList.contains("on"))closeSheets()});
+document.addEventListener("keydown",e=>{if(e.key!=="Escape"||$("#dlg").classList.contains("on"))return;
+ if($("#song").classList.contains("on"))$("#song").classList.remove("on");else closeSheets()});
 load();setInterval(()=>{if(!document.hidden&&!demo)load()},120000);
 }
 </script>
