@@ -144,6 +144,9 @@ textarea{min-height:110px;resize:vertical}
     <p class="hint">Décris l'esprit de la playlist avec tes mots. L'IA s'en sert pour choisir les morceaux.</p>
     <textarea id="fDesc" placeholder="Ex. Musique douce pour le dimanche matin, plutôt acoustique, voix calmes, pas de gros beats. Du français et de l'anglais."></textarea>
     <div id="aiInfo"></div>
+    <label class="f">Sélectivité de l'IA</label>
+    <p class="hint">Stricte = seulement les morceaux qui collent parfaitement. Large = accepte aussi ceux qui collent à peu près.</p>
+    <div class="pick" id="fStrict"></div>
     <label class="f">Genres</label>
     <p class="hint">Les chiffres indiquent combien de tes coups de cœur sont de ce genre.</p>
     <div class="pick" id="fGenres"></div>
@@ -210,6 +213,17 @@ textarea{min-height:110px;resize:vertical}
   <div class="bar"><div class="row"><button class="btn pri" id="sAddBtn" disabled>Ajouter</button></div></div>
 </div>
 
+<!-- Morceaux proposés au retrait -->
+<div class="sheet" id="clean" role="dialog" aria-modal="true" aria-labelledby="cleanTitle">
+  <div class="wrap">
+    <div class="top"><h1 id="cleanTitle" style="font-size:26px">À retirer ?</h1><button class="btn ghost" data-close>Fermer</button></div>
+    <p class="hint">L'IA pense que ces morceaux ne collent pas à la description (note sur 10). Décoche ceux que tu veux garder : ils ne seront plus proposés.</p>
+    <div class="row" style="margin:8px 0"><button class="btn ghost" id="cAll">Tout cocher</button><button class="btn ghost" id="cNone">Tout décocher</button></div>
+    <ul class="plist" id="cList"></ul>
+  </div>
+  <div class="bar"><div class="row"><button class="btn pri" id="cBtn" disabled>Retirer</button></div></div>
+</div>
+
 <div class="dlg" id="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlgT" aria-describedby="dlgM">
   <div class="box"><h3 id="dlgT"></h3><p id="dlgM"></p>
     <div class="row"><button class="btn ghost" id="dlgNo">Annuler</button><button class="btn pri" id="dlgYes">OK</button></div></div>
@@ -226,6 +240,7 @@ const GENRES_FR = {"Pop":"Pop","Rap/Hip Hop":"Rap / Hip-hop","Rock":"Rock","Danc
 "Reggaeton":"Reggaeton","Salsa":"Salsa","Cumbia":"Cumbia","Christian":"Chrétien","Traditional Mexicano":"Musique mexicaine"};
 const MOODS = [["chill","Chill"],["sport","Sport"],["fete","Fête"],["energique","Énergique"],["joyeux","Joyeux"],["triste","Mélancolique"],
 ["romantique","Romantique"],["concentration","Concentration"],["acoustique","Acoustique"],["ete","Été"],["nuit","Nuit"],["lofi","Lo-fi"]];
+const STRICT = [["strict","Stricte"],["normal","Normale"],["large","Large"]];
 const TEMPOS = [["any","Peu importe"],["slow","Lent"],["medium","Moyen"],["fast","Rapide"]];
 const MOOD_L = Object.fromEntries(MOODS), TEMPO_L = Object.fromEntries(TEMPOS);
 
@@ -238,7 +253,9 @@ const DEMO_ST = {last_run:ago(14),favorites_count:842,ai_enabled:true,lastfm_ena
  genres_in_favorites:{"Pop":231,"Rap/Hip Hop":198,"Dance":96,"R&B":74,"Electro":61,"Alternative":52,"Rock":40,"Soul & Funk":28,"Folk":19,"Reggae":12,"Jazz":9},
  deezer_playlists:[{id:"11",title:"Chill du dimanche",nb:58},{id:"12",title:"Sport",nb:121},{id:"13",title:"Road trip été",nb:44},{id:"14",title:"Années 2000",nb:87}],
  playlists:{p1:{last_check:ago(14),last_update:ago(74),added_last:3,added_total:58,deezer_id:"11",nb_tracks:58,mode:"ia",last_added:["Artiste A – Morceau doux","Artiste B – Matin calme","Artiste C – Guitare sèche"]},
-  p2:{last_check:ago(14),last_update:ago(60*24*3),added_last:5,added_total:121,deezer_id:"12",nb_tracks:121,mode:"regles"},
+  p2:{last_check:ago(14),last_update:ago(60*24*3),added_last:5,added_total:121,deezer_id:"12",nb_tracks:121,mode:"ia",
+   brief:"- Énergie haute, ça pousse à se dépasser\n- Tempo rapide (120+ bpm)\n- Exclure les ballades et morceaux tristes",
+   suggest_remove:[{id:"s9",t:"Ballade lente",a:"Artiste H",n:2},{id:"s8",t:"Morceau mou",a:"Artiste I",n:5}]},
   p3:{last_check:ago(60*30),error:null}}};
 
 const DEMO_TRACKS = {"11":[{id:"s1",t:"Morceau doux",a:"Artiste A",al:"Album A"},{id:"s2",t:"Matin calme",a:"Artiste B"},{id:"s3",t:"Guitare sèche",a:"Artiste C"}],
@@ -341,8 +358,8 @@ async function openView(id,name){
  drawView();
 }
 // Ajouts manuels demandés (requests.json) et appartenance des morceaux aux playlists
-let reqs = {data:{add:[]},sha:null};
-async function loadReqs(){if(demo)return;try{const r=await readFile("requests.json");reqs={data:r.data||{add:[]},sha:r.sha};reqs.data.add ||= []}catch(e){}}
+let reqs = {data:{add:[],remove:[]},sha:null};
+async function loadReqs(){if(demo)return;try{const r=await readFile("requests.json");reqs={data:r.data||{add:[]},sha:r.sha};reqs.data.add ||= [];reqs.data.remove ||= []}catch(e){}}
 const pendingReqs = () => reqs.data.add.filter(r=>!(st.requests_done||[]).includes(r.id));
 function membership(songId){ // [{id, pending}]
  const out=[];for(const d of st.deezer_playlists||[])if((tracks?.[d.id]||[]).some(x=>x.id===songId))out.push({id:d.id});
@@ -394,15 +411,51 @@ async function addSong(){
  if(demo){reqs.data.add.push(req);countCache=null;chosen=new Set();drawSong();drawView();return info("Mode démo","En vrai, le morceau serait ajouté maintenant.")}
  $("#sAddBtn").disabled=true;
  try{
-  await loadReqs();
-  const done=new Set(st.requests_done||[]);
-  const data={add:[...reqs.data.add.filter(r=>!done.has(r.id)),req]}; // on garde le fichier petit
-  const body={message:`Ajout manuel : ${song.a} – ${song.t}`,content:b64enc(JSON.stringify(data,null,1)+"\n"),branch};if(reqs.sha)body.sha=reqs.sha;
-  const r=await gh("/contents/requests.json",{method:"PUT",body:JSON.stringify(body)});reqs={data,sha:r.content.sha};
+  await writeReqs(d=>d.add.push(req),`Ajout manuel : ${song.a} – ${song.t}`);
  }catch(e){drawSong();return info("Échec de l'ajout",e.message+". Réessaie dans un instant.")}
  chosen=new Set();countCache=null;drawSong();drawView();
  try{await dispatch("all");info("Ajout lancé ✓","Le morceau sera dans ta playlist Deezer d'ici 1 à 3 minutes.")}
  catch(e){info("Ajout enregistré","Il sera fait au prochain passage automatique (toutes les heures). "+e.message)}
+}
+// Retrait des morceaux qui ne collent pas
+let cleanKey=null,cleanSel=new Set();
+const keptKey=k=>"kept_"+k;
+function kept(k){try{return new Set(JSON.parse(store.get(keptKey(k))||"[]"))}catch(e){return new Set()}}
+function openClean(key){
+ cleanKey=key;const p=cfg.playlists.find(x=>x.key===key),s=(st.playlists||{})[key]||{};
+ const keep=kept(key),list=(s.suggest_remove||[]);
+ cleanSel=new Set(list.filter(x=>!keep.has(x.id)).map(x=>x.id));
+ $("#cleanTitle").textContent=`À retirer de « ${p?.name||""} » ?`;drawClean();
+ $("#clean").classList.add("on");$("#clean").scrollTop=0;
+}
+function drawClean(){
+ const s=(st.playlists||{})[cleanKey]||{},list=(s.suggest_remove||[]).slice().sort((a,b)=>(a.n??99)-(b.n??99));
+ $("#cList").innerHTML=list.map(x=>`<li><label><input type="checkbox" data-rm="${esc(x.id)}" ${cleanSel.has(x.id)?"checked":""}>
+  <span style="flex:1;min-width:0"><span class="tt" style="display:block;font-weight:600">${esc(x.t)}</span><span class="ta" style="color:var(--soft);font-size:14px">${esc(x.a)}</span></span>
+  ${x.n!=null?`<span class="cnt" title="Note de l'IA">${x.n}</span>`:""}</label></li>`).join("")||`<li class="meta">Rien à retirer.</li>`;
+ $("#cBtn").disabled=!cleanSel.size;$("#cBtn").textContent=cleanSel.size?`Retirer ${cleanSel.size} morceau${cleanSel.size>1?"x":""}`:"Retirer";
+}
+async function writeReqs(mutate,message){
+ await loadReqs();const done=new Set(st.requests_done||[]);
+ const data={add:(reqs.data.add||[]).filter(r=>!done.has(r.id)),remove:(reqs.data.remove||[]).filter(r=>!done.has(r.id))};
+ mutate(data);
+ const body={message,content:b64enc(JSON.stringify(data,null,1)+"\n"),branch};if(reqs.sha)body.sha=reqs.sha;
+ const r=await gh("/contents/requests.json",{method:"PUT",body:JSON.stringify(body)});reqs={data,sha:r.content.sha};
+}
+async function doClean(){
+ const p=cfg.playlists.find(x=>x.key===cleanKey),s=(st.playlists||{})[cleanKey]||{},did=idOf(p);
+ const n=cleanSel.size;
+ if(!await ask(`Retirer ${n} morceau${n>1?"x":""} ?`,`Ils seront enlevés de « ${p.name} » sur Deezer (ils restent dans tes coups de cœur) et ne seront jamais remis automatiquement.`,"Retirer"))return;
+ // ceux décochés sont gardés : on ne les propose plus
+ store.set(keptKey(cleanKey),JSON.stringify([...new Set([...kept(cleanKey),...(s.suggest_remove||[]).map(x=>x.id).filter(id=>!cleanSel.has(id))])]));
+ const songs=[...cleanSel];
+ if(demo){s.suggest_remove=(s.suggest_remove||[]).filter(x=>!cleanSel.has(x.id));closeSheets();render();return info("Mode démo","En vrai, les morceaux seraient retirés maintenant.")}
+ $("#cBtn").disabled=true;
+ try{await writeReqs(d=>d.remove.push({id:"r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),playlist:did,songs,at:new Date().toISOString()}),`Retrait de ${songs.length} morceau(x) de ${p.name}`)}
+ catch(e){drawClean();return info("Échec",e.message+". Réessaie dans un instant.")}
+ s.suggest_remove=(s.suggest_remove||[]).filter(x=>!cleanSel.has(x.id));closeSheets();render();
+ try{await dispatch("all");info("Retrait lancé ✓","Les morceaux seront enlevés de ta playlist Deezer d'ici 1 à 3 minutes.")}
+ catch(e){info("Retrait enregistré","Il sera fait au prochain passage automatique. "+e.message)}
 }
 const favCover=()=>st.favorites_cover?`<img src="${esc(st.favorites_cover)}" alt="" loading="lazy">`:sleeve("♥ Coups de cœur");
 function stateOf(p){
@@ -432,6 +485,9 @@ function render(){
    ${chips.length?`<div class="chips">${chips.map(c=>`<span class="chip">${esc(c)}</span>`).join("")}</div>`:""}
    <div class="state ${cls}"><span class="dot" style="background:currentColor"></span><span>${esc(txt)}</span></div>
    ${s.nb_tracks!=null?`<div class="meta" style="font-size:14px">${s.nb_tracks} morceaux${s.mode?` · tri par ${s.mode==="ia"?"IA + description":"genres et ambiances"}`:""}</div>`:""}
+   ${(s.suggest_remove=(s.suggest_remove||[]).filter(x=>!kept(p.key).has(x.id))).length?`<div class="state warn" style="margin-top:4px"><span class="dot" style="background:currentColor"></span><span>${s.suggest_remove.length} morceau${s.suggest_remove.length>1?"x ne collent":" ne colle"} pas à la description</span></div>
+    <button class="btn" style="margin-top:6px;min-height:38px" data-clean="${esc(p.key)}">Revoir et retirer</button>`:""}
+   ${s.brief?`<details><summary>Ce que l'IA a compris</summary><div style="white-space:pre-line;margin-top:4px">${esc(s.brief)}</div></details>`:""}
    ${(s.last_added||[]).length?`<details><summary>Derniers ajouts</summary><ul>${s.last_added.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></details>`:""}
   </div><div class="actions">
    <label class="toggle"><input type="checkbox" data-auto="${esc(p.key)}" ${p.auto?"checked":""}> Auto</label><span class="sp"></span>
@@ -456,12 +512,13 @@ function genreOptions(){
 function drawPickers(){
  $("#fGenres").innerHTML=genreOptions().map(([g,l,n])=>`<button type="button" data-g="${esc(g)}" aria-pressed="${form.genres.includes(g)}">${esc(l)}${n?`<small>${n}</small>`:""}</button>`).join("");
  $("#fMoods").innerHTML=MOODS.map(([k,l])=>`<button type="button" data-m="${k}" aria-pressed="${form.moods.includes(k)}">${l}</button>`).join("");
+ $("#fStrict").innerHTML=STRICT.map(([k,l])=>`<button type="button" data-st="${k}" aria-pressed="${(form.strict||"normal")===k}">${l}</button>`).join("");
  $("#fTempo").innerHTML=TEMPOS.map(([k,l])=>`<button type="button" data-t="${k}" aria-pressed="${form.tempo===k}">${l}</button>`).join("");
 }
 function openEdit(p,adoptId){
  editing=p?p.key:null;
  const s=p?(st.playlists||{})[p.key]||{}:{};
- form=p?structuredClone(p):{name:"",description:"",genres:[],moods:[],tempo:"any",auto:true,private:true,deezer_id:adoptId||null};
+ form=p?structuredClone(p):{name:"",description:"",genres:[],moods:[],tempo:"any",strict:"normal",auto:true,private:true,deezer_id:adoptId||null};
  if(adoptId)form.name=(st.deezer_playlists||[]).find(d=>d.id===adoptId)?.title||"";
  $("#editTitle").textContent=p?"Modifier la playlist":adoptId?"Automatiser une playlist":"Nouvelle playlist";
  const cur=form.deezer_id||s.deezer_id||"";
@@ -481,6 +538,8 @@ document.addEventListener("click",async e=>{
  if(t.dataset.g!==undefined){const g=t.dataset.g;form.genres=form.genres.includes(g)?form.genres.filter(x=>x!==g):[...form.genres,g];return drawPickers()}
  if(t.dataset.m){const m=t.dataset.m;form.moods=form.moods.includes(m)?form.moods.filter(x=>x!==m):[...form.moods,m];return drawPickers()}
  if(t.dataset.t){form.tempo=t.dataset.t;return drawPickers()}
+ if(t.dataset.st){form.strict=t.dataset.st;return drawPickers()}
+ if(t.dataset.clean)return openClean(t.dataset.clean);
  if(t.dataset.edit)return openEdit(cfg.playlists.find(p=>p.key===t.dataset.edit));
  if(t.dataset.adopt)return openEdit(null,t.dataset.adopt);
  if(t.dataset.run)return runNow(t.dataset.run);
@@ -526,6 +585,10 @@ $("#vList").addEventListener("keydown",e=>{const li=e.target.closest("[data-song
 $("#sAdd").addEventListener("change",e=>{const id=e.target.dataset.pl;if(!id)return;e.target.checked?chosen.add(id):chosen.delete(id);drawSong()});
 $("#songClose").addEventListener("click",()=>$("#song").classList.remove("on"));
 $("#sAddBtn").addEventListener("click",addSong);
+$("#cList").addEventListener("change",e=>{const id=e.target.dataset.rm;if(!id)return;e.target.checked?cleanSel.add(id):cleanSel.delete(id);drawClean()});
+$("#cAll").addEventListener("click",()=>{cleanSel=new Set((((st.playlists||{})[cleanKey]||{}).suggest_remove||[]).map(x=>x.id));drawClean()});
+$("#cNone").addEventListener("click",()=>{cleanSel=new Set();drawClean()});
+$("#cBtn").addEventListener("click",doClean);
 $("#btnNew").addEventListener("click",()=>openEdit(null));
 $("#btnAll").addEventListener("click",()=>runNow("all"));
 $("#btnRefresh").addEventListener("click",()=>{load();toast("Actualisé")});
